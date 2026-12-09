@@ -5,7 +5,15 @@ import type { IncomingMessage } from 'http';
 import { VERSION_HISTORY_RETENTION_MS, VERSION_HISTORY_SNAPSHOT_DEBOUNCE_MS, MAX_VERSION_HISTORY_ENTRIES, MAX_VERSION_HISTORY_TOTAL_CHARS, buildGroupedVersionHistoryItems, formatVersionHistoryTimestamp, getVersionHistoryFile } from './shared/versionHistory';
 
 export class MDEditorProvider implements vscode.CustomReadonlyEditorProvider {
+    private activePanel: vscode.WebviewPanel | null = null;
+
     constructor(private readonly context: vscode.ExtensionContext) { }
+
+    public triggerSaveActivePanel(): void {
+        if (this.activePanel) {
+            void this.activePanel.webview.postMessage({ command: 'triggerManualSave' });
+        }
+    }
 
     async openCustomDocument(
         uri: vscode.Uri,
@@ -833,7 +841,22 @@ export class MDEditorProvider implements vscode.CustomReadonlyEditorProvider {
                 }, 250);
             });
 
+            if (webviewPanel.active) {
+                this.activePanel = webviewPanel;
+            }
+            const viewStateDisposable = webviewPanel.onDidChangeViewState((e) => {
+                if (e.webviewPanel.active) {
+                    this.activePanel = e.webviewPanel;
+                } else if (this.activePanel === e.webviewPanel) {
+                    this.activePanel = null;
+                }
+            });
+
             webviewPanel.onDidDispose(() => {
+                if (this.activePanel === webviewPanel) {
+                    this.activePanel = null;
+                }
+                viewStateDisposable.dispose();
                 configChangeDisposable.dispose();
                 themeChangeDisposable.dispose();
                 if (watcherDebounceTimer) {

@@ -354,6 +354,8 @@ let currentSettings = {
 let autoSaveTimer: any = null;
 let lastSaveContent = '';
 let isImeComposing = false;
+let pendingManualSaveToast = false;
+let toastHideTimer: any = null;
 let saveStatusState: 'idle' | 'saving' | 'saved' = 'idle';
 let saveStatusLabel = '';
 
@@ -1636,8 +1638,31 @@ function pushPreviewEditsToEditor() {
     scheduleMarkdownAutoSave();
 }
 
+function triggerManualSave() {
+    if (isEditMode) {
+        performSave(false, false);
+        return;
+    }
+    if (currentContent !== originalContent) {
+        setSaveStatus('saving', I18n.t('status.saving', 'Saving...'));
+        vscode.postMessage({ command: 'saveMarkdown', text: currentContent, silent: false });
+    } else {
+        setSaveStatus('saved', `${I18n.t('toast.saved', 'Saved')} ${formatSaveTime()}`);
+        showToast(I18n.t('toast.saved', 'Saved'));
+    }
+}
+
 function performSave(exitAfterSave = false, silent = false) {
-    if (isSaving || !isEditMode) return;
+    if (!isEditMode) return;
+    if (isSaving) {
+        if (!silent) {
+            pendingManualSaveToast = true;
+        }
+        if (exitAfterSave) {
+            shouldExitEditMode = true;
+        }
+        return;
+    }
     if (autoSaveTimer) {
         clearTimeout(autoSaveTimer);
         autoSaveTimer = null;
@@ -1656,6 +1681,10 @@ function performSave(exitAfterSave = false, silent = false) {
 
     if (nextContent === originalContent) {
         currentContent = nextContent;
+        if (!silent) {
+            setSaveStatus('saved', `${I18n.t('toast.saved', 'Saved')} ${formatSaveTime()}`);
+            showToast(I18n.t('toast.saved', 'Saved'));
+        }
         if (exitAfterSave) {
             if (isPreviewEditMode) {
                 setPreviewEditMode(false);
@@ -2077,7 +2106,11 @@ function showToast(message: string) {
         const toastText = toast.querySelector('.toast-text') || $('toastText');
         if (toastText) toastText.textContent = message;
         toast.classList.add('show');
-        setTimeout(() => toast!.classList.remove('show'), 2000);
+        if (toastHideTimer) clearTimeout(toastHideTimer);
+        toastHideTimer = setTimeout(() => {
+            toastHideTimer = null;
+            toast!.classList.remove('show');
+        }, 2000);
     }
 }
 
@@ -3111,16 +3144,22 @@ window.addEventListener('message', (event) => {
             applySettings(m.settings, false);
             break;
 
+        case 'triggerManualSave':
+            triggerManualSave();
+            break;
+
         case 'saveResult':
             isSaving = false;
             setButtonsEnabled(true);
             if (m.ok) {
                 const timeStr = formatSaveTime();
-                if (m.silent) {
-                    setSaveStatus('saved', `${I18n.t('toast.autosaved', 'Autosaved')} ${timeStr}`);
-                } else {
+                const showManualToast = !m.silent || pendingManualSaveToast;
+                pendingManualSaveToast = false;
+                if (showManualToast) {
                     setSaveStatus('saved', `${I18n.t('toast.saved', 'Saved')} ${timeStr}`);
                     showToast(I18n.t('toast.saved', 'Saved'));
+                } else {
+                    setSaveStatus('saved', `${I18n.t('toast.autosaved', 'Autosaved')} ${timeStr}`);
                 }
                 originalContent = lastSaveContent || currentContent;
                 if (currentContent !== originalContent) scheduleMarkdownAutoSave();
@@ -3142,6 +3181,7 @@ window.addEventListener('message', (event) => {
                 }
                 shouldExitEditMode = false;
             } else {
+                pendingManualSaveToast = false;
                 setSaveStatus('idle');
                 showToast(I18n.t('toast.errorSaving', 'Error saving'));
                 shouldExitEditMode = false;
@@ -3465,11 +3505,8 @@ document.addEventListener('keydown', (e) => {
 
     if (isCmdOrCtrl && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (isEditMode) {
-            performSave(false);
-        } else if (currentContent !== originalContent) {
-            vscode.postMessage({ command: 'saveMarkdown', text: currentContent });
-        }
+        e.stopPropagation();
+        triggerManualSave();
         return;
     }
 
@@ -4983,7 +5020,8 @@ function wirePreviewInteractions() {
 
         if (isMod && e.key.toLowerCase() === 's') {
             e.preventDefault();
-            performSave(false);
+            e.stopPropagation();
+            triggerManualSave();
             return;
         }
 

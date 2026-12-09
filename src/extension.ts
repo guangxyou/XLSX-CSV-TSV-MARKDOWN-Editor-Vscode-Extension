@@ -267,6 +267,11 @@ function describeTabInput(input: any): string {
 export function activate(context: vscode.ExtensionContext) {
     const spreadsheetProvider = new SpreadsheetEditorProvider(context);
     const mdProvider = new MDEditorProvider(context);
+    context.subscriptions.push(
+        vscode.commands.registerCommand('xlsx-viewer.saveActiveMarkdown', () => {
+            mdProvider.triggerSaveActivePanel();
+        })
+    );
     const styleStorage = new StyleStorageService(context);
     const stylePruneIntervalMs = 24 * 60 * 60 * 1000;
 
