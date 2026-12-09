@@ -1654,8 +1654,32 @@ body:not(.show-line-numbers) .markdown-preview .code-line::before {
 
 /* ===== Enhanced Status Bar ===== */
 .status-info {
+    display: inline-flex;
+    align-items: center;
     font-variant-numeric: tabular-nums;
     letter-spacing: 0.02em;
+}
+
+.status-save-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: 8px;
+    padding-right: 8px;
+    border-right: 1px solid var(--border-color);
+    color: var(--text-muted);
+}
+
+.status-save-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #22c55e;
+    flex-shrink: 0;
+}
+
+.status-save-badge.saving .status-save-dot {
+    background: #f59e0b;
 }
 
 .toast-notification,

@@ -354,6 +354,8 @@ let currentSettings = {
 let autoSaveTimer: any = null;
 let lastSaveContent = '';
 let isImeComposing = false;
+let saveStatusState: 'idle' | 'saving' | 'saved' = 'idle';
+let saveStatusLabel = '';
 
 const MIN_TEXT_SIZE = 70;
 const MAX_TEXT_SIZE = 200;
@@ -1687,6 +1689,7 @@ function performSave(exitAfterSave = false, silent = false) {
     }
 
     lastSaveContent = currentContent;
+    setSaveStatus('saving', I18n.t('status.saving', 'Saving...'));
     vscode.postMessage({ command: 'saveMarkdown', text: currentContent, silent });
 }
 
@@ -1723,7 +1726,7 @@ function saveAndExitEdit() {
         shouldExitEditMode = true;
         return;
     }
-    performSave(true, false);
+    performSave(true, true);
 }
 
 function cancelEdit() {
@@ -2078,6 +2081,18 @@ function showToast(message: string) {
     }
 }
 
+function formatSaveTime(): string {
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+
+function setSaveStatus(state: 'idle' | 'saving' | 'saved', label = '') {
+    saveStatusState = state;
+    saveStatusLabel = label;
+    updateStatusInfo();
+}
+
 function updateStatusInfo() {
     const statusInfo = $('statusInfo');
     if (!statusInfo) return;
@@ -2086,8 +2101,24 @@ function updateStatusInfo() {
     const chars = currentContent.length;
     const words = currentContent.trim().split(/\s+/).filter(w => w).length;
     const readingTime = Math.max(1, Math.ceil(words / 200));
-    statusInfo.textContent = `${lines} lines \u00B7 ${words} words \u00B7 ${chars} chars \u00B7 ~${readingTime} min read`;
-    statusInfo.style.display = 'block';
+    const statsText = `${lines} lines \u00B7 ${words} words \u00B7 ${chars} chars \u00B7 ~${readingTime} min read`;
+
+    statusInfo.textContent = '';
+    if (saveStatusState !== 'idle' && saveStatusLabel) {
+        const badge = document.createElement('span');
+        badge.className = saveStatusState === 'saving' ? 'status-save-badge saving' : 'status-save-badge';
+        const dot = document.createElement('span');
+        dot.className = 'status-save-dot';
+        const text = document.createElement('span');
+        text.textContent = saveStatusLabel;
+        badge.appendChild(dot);
+        badge.appendChild(text);
+        statusInfo.appendChild(badge);
+    }
+    const statsEl = document.createElement('span');
+    statsEl.textContent = statsText;
+    statusInfo.appendChild(statsEl);
+    statusInfo.style.display = 'inline-flex';
 }
 
 // ===== Reading Progress Bar =====
@@ -3084,9 +3115,11 @@ window.addEventListener('message', (event) => {
             isSaving = false;
             setButtonsEnabled(true);
             if (m.ok) {
+                const timeStr = formatSaveTime();
                 if (m.silent) {
-                    Utils.showToast(I18n.t('toast.autosaved', 'Autosaved'), true, 1000);
+                    setSaveStatus('saved', `${I18n.t('toast.autosaved', 'Autosaved')} ${timeStr}`);
                 } else {
+                    setSaveStatus('saved', `${I18n.t('toast.saved', 'Saved')} ${timeStr}`);
                     showToast(I18n.t('toast.saved', 'Saved'));
                 }
                 originalContent = lastSaveContent || currentContent;
@@ -3109,6 +3142,7 @@ window.addEventListener('message', (event) => {
                 }
                 shouldExitEditMode = false;
             } else {
+                setSaveStatus('idle');
                 showToast(I18n.t('toast.errorSaving', 'Error saving'));
                 shouldExitEditMode = false;
             }

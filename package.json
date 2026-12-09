@@ -2,7 +2,7 @@
     "name": "xlsx-viewer",
     "displayName": "XLSX, CSV, TSV & Markdown Editor (Custom)",
     "description": "View and edit xlsx files with colors, fonts and styles (supporting in-table editing), and view and edit CSV, TSV & Markdown files in VS Code. Custom fork with Markdown autosave enabled by default, safe Esc save-and-exit, and no wheel zoom jump.",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "publisher": "guangxyou",
     "engines": {
         "vscode": "^1.60.0"
