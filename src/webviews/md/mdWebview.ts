@@ -346,13 +346,14 @@ let currentSettings = {
     textSize: 100,
     isMdEnabled: true,
     textDirection: 'auto' as 'auto' | 'ltr' | 'rtl',
-    autoSave: false,
+    autoSave: true,
     autoSaveDelay: 1000,
     autoSaveDelayOverride: 0,
     editorAutoSaveDelay: 1000
 };
 let autoSaveTimer: any = null;
 let lastSaveContent = '';
+let isImeComposing = false;
 
 const MIN_TEXT_SIZE = 70;
 const MAX_TEXT_SIZE = 200;
@@ -561,6 +562,7 @@ function restorePreviewSnapshot(snapshot: string) {
     if (!isPreviewEditMode) {
         schedulePreviewToEditorSync();
     }
+    scheduleMarkdownAutoSave();
 }
 
 function performPreviewUndo() {
@@ -1634,13 +1636,40 @@ function pushPreviewEditsToEditor() {
 
 function performSave(exitAfterSave = false, silent = false) {
     if (isSaving || !isEditMode) return;
+    if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+    }
     flushLivePreviewRender();
     pushPreviewEditsToEditor();
-    isSaving = true;
-    shouldExitEditMode = exitAfterSave;
-    setButtonsEnabled(false);
 
     const editorEl = $('markdownEditor') as HTMLTextAreaElement | null;
+    let nextContent = currentContent;
+    if (isPreviewEditMode) {
+        nextContent = previewToMarkdown();
+    } else if (editorEl) {
+        nextContent = editorEl.value;
+    }
+    nextContent = sanitizeMarkdownCopyLinkArtifacts(nextContent);
+
+    if (nextContent === originalContent) {
+        currentContent = nextContent;
+        if (exitAfterSave) {
+            if (isPreviewEditMode) {
+                setPreviewEditMode(false);
+            } else {
+                setEditMode(false);
+            }
+        }
+        return;
+    }
+
+    isSaving = true;
+    shouldExitEditMode = exitAfterSave;
+    if (!silent) {
+        setButtonsEnabled(false);
+    }
+
     if (editorEl) {
         lastEditorScrollTop = editorEl.scrollTop;
         lastEditorScrollLeft = editorEl.scrollLeft;
@@ -1648,14 +1677,11 @@ function performSave(exitAfterSave = false, silent = false) {
         lastEditorSelEnd = editorEl.selectionEnd;
     }
 
-    if (isPreviewEditMode) {
+    if (isPreviewEditMode && !silent) {
         rememberPreviewEditScroll();
-        currentContent = previewToMarkdown();
-    } else if (editorEl) {
-        currentContent = editorEl.value;
     }
 
-    currentContent = sanitizeMarkdownCopyLinkArtifacts(currentContent);
+    currentContent = nextContent;
     if (editorEl && editorEl.value !== currentContent) {
         editorEl.value = currentContent;
     }
@@ -1671,12 +1697,40 @@ function scheduleMarkdownAutoSave() {
     const delay = Number.isFinite(configuredDelay) ? Math.max(0, configuredDelay) : 1000;
     autoSaveTimer = setTimeout(() => {
         autoSaveTimer = null;
+        if (isImeComposing) return;
         if (isSaving) { scheduleMarkdownAutoSave(); return; }
         if (isPreviewEditMode || currentContent !== originalContent) performSave(false, true);
     }, delay);
 }
 
+function flushMarkdownAutoSave() {
+    if (!currentSettings.autoSave || !isEditMode || isVersionPreviewMode || isImeComposing) return;
+    if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+    }
+    if (isSaving) return;
+    performSave(false, true);
+}
+
+function saveAndExitEdit() {
+    if (!isEditMode) return;
+    if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+    }
+    if (isSaving) {
+        shouldExitEditMode = true;
+        return;
+    }
+    performSave(true, false);
+}
+
 function cancelEdit() {
+    if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+    }
     if (livePreviewTimer) {
         clearTimeout(livePreviewTimer);
         livePreviewTimer = null;
@@ -2676,7 +2730,7 @@ function createMdSettingsDefinitions(): SettingDefinition[] {
             id: 'chkAutoSave',
             section: I18n.t('settings.sectionEditing', 'Editing'),
             label: I18n.t('settings.autoSave', 'Auto Save'),
-            tooltip: I18n.t('settings.autoSaveMdTip', 'Save Markdown edits after typing stops. Off by default.'),
+            tooltip: I18n.t('settings.autoSaveMdTip', 'Save Markdown edits automatically after typing stops. On by default.'),
             defaultValue: currentSettings.autoSave,
             onChange: (val: boolean) => {
                 currentSettings.autoSave = val;
@@ -2896,7 +2950,7 @@ function updateAllMdTranslations() {
         toolbarManager.setButtonTooltip('previewEditButton', I18n.t('toolbar.previewEditTooltip', 'Edit directly in preview (WYSIWYG)'));
         toolbarManager.setButtonTooltip('saveEditsButton', I18n.t('toolbar.saveMdTooltip', 'Save Changes (Ctrl+S)'));
         toolbarManager.setButtonLabel('cancelEditsButton', I18n.t('toolbar.cancel', 'Cancel'));
-        toolbarManager.setButtonTooltip('cancelEditsButton', I18n.t('toolbar.cancelMdTooltip', 'Cancel Changes (Esc)'));
+        toolbarManager.setButtonTooltip('cancelEditsButton', I18n.t('toolbar.cancelMdTooltip', 'Discard Changes'));
         toolbarManager.setButtonTooltip('toggleTocButton', I18n.t('toolbar.outline', 'Toggle Outline'));
         toolbarManager.setButtonLabel('toggleRtlButton', I18n.t('toolbar.rtl', 'RTL'));
         toolbarManager.setButtonTooltip('increaseTextSizeButton', I18n.t('toolbar.increaseTextSize', 'Increase Text Size (Ctrl++)'));
@@ -3043,7 +3097,7 @@ window.addEventListener('message', (event) => {
                     } else {
                         setEditMode(false);
                     }
-                } else {
+                } else if (!m.silent) {
                     const editorEl = $('markdownEditor') as HTMLTextAreaElement | null;
                     if (isPreviewEditMode) {
                         restorePreviewEditScroll();
@@ -3173,7 +3227,7 @@ function buildToolbarButtons() {
             id: 'cancelEditsButton',
             icon: Icons.Cancel,
             label: I18n.t('toolbar.cancel', 'Cancel'),
-            tooltip: I18n.t('toolbar.cancelMdTooltip', 'Cancel Changes (Esc)'),
+            tooltip: I18n.t('toolbar.cancelMdTooltip', 'Discard Changes'),
             hidden: true,
             onClick: () => cancelEdit()
         },
@@ -3410,7 +3464,10 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (e.key === 'Escape') {
-        // Close lightbox first, then search, then edit mode
+        if (e.isComposing || isImeComposing || e.keyCode === 229) {
+            return;
+        }
+        // Close lightbox first, then search, then save and exit edit mode
         const lightbox = $('lightboxOverlay');
         if (lightbox && lightbox.classList.contains('active')) {
             e.preventDefault();
@@ -3425,22 +3482,28 @@ document.addEventListener('keydown', (e) => {
         }
         if (isEditMode) {
             e.preventDefault();
-            cancelEdit();
+            saveAndExitEdit();
             return;
         }
     }
 });
 
 window.addEventListener('wheel', (e) => {
-    if (e.ctrlKey || e.metaKey) {
+    // Prevent accidental trackpad pinch-to-zoom from jumping font size
+    if (e.ctrlKey) {
         e.preventDefault();
-        if (e.deltaY < 0) {
-            increaseTextSize();
-        } else if (e.deltaY > 0) {
-            decreaseTextSize();
-        }
     }
 }, { passive: false });
+
+window.addEventListener('blur', () => {
+    flushMarkdownAutoSave();
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        flushMarkdownAutoSave();
+    }
+});
 
 // ===== Formatting Utilities =====
 function wrapSelection(editor: HTMLTextAreaElement, before: string, after: string) {
@@ -4500,6 +4563,10 @@ function applyWysiwygFormat(action: string) {
     if (!isPreviewEditMode) {
         schedulePreviewToEditorSync();
     }
+
+    if (action !== 'decreaseTextSize' && action !== 'resetTextSize' && action !== 'increaseTextSize') {
+        scheduleMarkdownAutoSave();
+    }
 }
 
 // ===== Resizable Panels =====
@@ -4798,6 +4865,11 @@ function wireEditor() {
     // Track undo states on input
     const debouncedUndoSave = debounce(() => pushUndoState(editor), 500);
     editor.addEventListener('input', debouncedUndoSave);
+    editor.addEventListener('compositionstart', () => { isImeComposing = true; });
+    editor.addEventListener('compositionend', () => {
+        isImeComposing = false;
+        scheduleMarkdownAutoSave();
+    });
 }
 
 // ===== Preview Interactions =====
@@ -5018,6 +5090,17 @@ function wirePreviewInteractions() {
 
     preview.addEventListener('keyup', () => {
         updateLastTableCellContextFromSelection();
+    });
+
+    preview.addEventListener('compositionstart', () => {
+        isImeComposing = true;
+    });
+
+    preview.addEventListener('compositionend', () => {
+        isImeComposing = false;
+        schedulePreviewHistoryCapture();
+        scheduleMarkdownAutoSave();
+        schedulePreviewToEditorSync();
     });
 
     preview.addEventListener('input', () => {

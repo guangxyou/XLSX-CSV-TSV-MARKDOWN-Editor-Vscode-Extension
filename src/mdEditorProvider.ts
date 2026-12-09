@@ -283,7 +283,7 @@ export class MDEditorProvider implements vscode.CustomReadonlyEditorProvider {
                                 showPopups: cfg.get('showPopups', true),
                                 showScrollToTop: cfg.get('md.showScrollToTop', cfg.get('showScrollToTop', true)),
                                 textSize: cfg.get('md.textSize', 100),
-                                autoSave: cfg.get('md.autoSave', false),
+                                autoSave: cfg.get('md.autoSave', true),
                                 ...getAutoSaveDelaySettings(),
                                 isMdEnabled: isMdEnabled,
                                 language: cfg.get('language', 'auto'),
@@ -666,7 +666,7 @@ export class MDEditorProvider implements vscode.CustomReadonlyEditorProvider {
                         break;
 
                     case 'getSystemDetails': {
-                        const ext = vscode.extensions.getExtension('muhammad-ahmad.xlsx-viewer');
+                        const ext = vscode.extensions.getExtension('guangxyou.xlsx-viewer');
                         const editorName = vscode.env.appName || 'VS Code';
                         webviewPanel.webview.postMessage({
                             command: 'systemDetails',
@@ -739,7 +739,7 @@ export class MDEditorProvider implements vscode.CustomReadonlyEditorProvider {
                                  showLineNumbers: cfg.get('md.showLineNumbers', true),
                                  moveMdButtonsToEnd: cfg.get('md.moveMdButtonsToEnd', false),
                                  isMdEnabled: true,
-                                 autoSave: cfg.get('md.autoSave', false),
+                                 autoSave: cfg.get('md.autoSave', true),
                                  ...getAutoSaveDelaySettings(),
                                  language: cfg.get('language', 'auto'),
                                  vscodeLanguage: vscode.env.language
@@ -782,7 +782,7 @@ export class MDEditorProvider implements vscode.CustomReadonlyEditorProvider {
                         showLineNumbers: cfg.get('md.showLineNumbers', true),
                         moveMdButtonsToEnd: cfg.get('md.moveMdButtonsToEnd', false),
                         textSize: cfg.get('md.textSize', 100),
-                        autoSave: cfg.get('md.autoSave', false),
+                        autoSave: cfg.get('md.autoSave', true),
                         ...getAutoSaveDelaySettings(),
                         isMdEnabled: isMdEnabled,
                         language: cfg.get('language', 'auto'),

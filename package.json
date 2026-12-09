@@ -1,15 +1,15 @@
 {
     "name": "xlsx-viewer",
-    "displayName": "XLSX, CSV, TSV & Markdown Editor",
-    "description": "View and edit xlsx files with colors, fonts and styles (supporting in-table editing), and view and edit CSV, TSV & Markdown files in VS Code. This is an open-source project.",
-    "version": "2.1.0",
-    "publisher": "muhammad-ahmad",
+    "displayName": "XLSX, CSV, TSV & Markdown Editor (Custom)",
+    "description": "View and edit xlsx files with colors, fonts and styles (supporting in-table editing), and view and edit CSV, TSV & Markdown files in VS Code. Custom fork with Markdown autosave enabled by default, safe Esc save-and-exit, and no wheel zoom jump.",
+    "version": "2.1.1",
+    "publisher": "guangxyou",
     "engines": {
         "vscode": "^1.60.0"
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/Mahmadabid/XLSX-CSV-TSV-MARKDOWN-Editor-Vscode-Extension"
+        "url": "https://github.com/guangxyou/XLSX-CSV-TSV-MARKDOWN-Editor-Vscode-Extension"
     },
     "keywords": [
         "xlsx",
@@ -291,8 +291,8 @@
                 },
                 "xlsxViewer.md.autoSave": {
                     "type": "boolean",
-                    "default": false,
-                    "description": "When enabled, save Markdown edits after typing stops. Set the delay in the file viewer's Settings panel."
+                    "default": true,
+                    "description": "When enabled, save Markdown edits automatically after typing stops. Set the delay in the file viewer's Settings panel."
                 },
                 "xlsxViewer.md.wordWrap": {
                     "type": "boolean",
